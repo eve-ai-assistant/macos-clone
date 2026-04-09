@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>macOS Premium Clone</title>
+    <style>
+        /* ==========================================================================
+           1. CORE SYSTEM VARIABLES & RESET
+           ========================================================================== */
+        :root {
+            --sys-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            --sys-mono: "SF Mono", "Menlo", "Monaco", monospace;
+            --menu-height: 28px;
+            --glass-blur: blur(30px) saturate(180%);
+            
+            /* Glassmorphism Theming */
+            --glass-bg-dark: rgba(30, 30, 30, 0.65);
+            --glass-border-dark: rgba(255, 255, 255, 0.15);
+            --glass-bg-light: rgba(240, 240, 240, 0.75);
+            --glass-border-light: rgba(255, 255, 255, 0.5);
+            
+            --accent: #007aff;
+            --shadow-win: 0 30px 60px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.2);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-font-smoothing: antialiased;
+            user-select: none;
+            -webkit-user-drag: none;
+        }
+
+        body {
+            font-family: var(--sys-font);
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+            color: #fff;
+            
+            /* High-End Pure CSS Mesh Gradient mimicking Big Sur */
+            background-color: #ff9a9e;
+            background-image: 
+                radial-gradient(at 0% 0%, #fecfef 0px, transparent 50%),
+                radial-gradient(at 100% 0%, #a18cd1 0px, transparent 50%),
+                radial-gradient(at 100% 100%, #fbc2eb 0px, transparent 50%),
+                radial-gradient(at 0% 100%, #8fd3f4 0px, transparent 50%);
+            background-size: cover;
+        }
+
+        /* Dynamic drag state class */
+        body.is-dragging * { pointer-events: none !important; user-select: none !important; }
+        body.is-dragging .window-titlebar { pointer-events: auto !important; }
+
+        /* ==========================================================================
+           2. SYSTEM MENU BAR
+           ========================================================================== */
+        .menubar {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            height: var(--menu-height);
+            background: rgba(10, 10, 10, 0.35);
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            display: flex;
+            justify-content: space-between;
+            padding: 0 12px;
+            font-size: 13px;
+            font-weight: 500;
+            letter-spacing: 0.3px;
+            z-index: 10000;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .menu-section { display: flex; align-items: center; height: 100%; }
+        
+        .menu-item-wrapper { position: relative; height: 100%; display: flex; align-items: center; }
+
+        .menu-item {
+            padding: 0 12px;
+            height: calc(100% - 4px);
+            display: flex;
+            align-items: center;
+            border-radius: 4px;
+            cursor: default;
+            transition: background 0.1s;
+        }
+        
+        .menu-item.bold { font-weight: 700; }
+        .menu-item:hover, .menu-item-wrapper.active .menu-item { background: rgba(255, 255, 255, 0.2); }
+
+        /* Dropdowns */
+        .dropdown {
+            position: absolute;
+            top: 100%; left: 0;
+            background: rgba(30, 30, 30, 0.85);
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            border: 1px solid var(--glass-border-dark);
+            border-radius: 6px;
+            padding: 5px;
+            min-width: 220px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            display: none;
+            flex-direction: column;
+        }
+
+        .menu-item-wrapper.active .dropdown { display: flex; }
+
+        .dropdown-item {
+            padding: 4px 12px;
+            border-radius: 4px;
+            font-size: 13px;
+            color: #fff;
+            display: flex;
+            justify-content: space-between;
+        }
+        .dropdown-item:hover { background: var(--accent); }
+        .dropdown-shortcut { opacity: 0.5; }
+        .dropdown-divider { height: 1px; background: rgba(255,255,255,0.15); margin: 4px 0; }
+
+        /* ==========================================================================
+           3. DOCK
+           ========================================================================== */
+        .dock-container {
+            position: fixed;
+            bottom: 12px; left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: flex-end;
+            z-index: 9999;
+        }
+
+        .dock {
+            display: flex;
+            align-items: flex-end;
+            gap: 8px;
+            padding: 10px 12px;
+            background: rgba(255, 255, 255, 0.2);
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            border-radius: 28px;
+            border: 1px solid rgba(255,255,255,0.3);
+            box-shadow: 0 15px 35px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.4);
+        }
+
+        .dock-item-wrapper {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .dock-icon {
+            width: 50px; height: 50px;
+            transform-origin: bottom center;
+            cursor: pointer;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            border-radius: 12px;
+            /* width/height transitions disabled for pure JS scaling */
+        }
+        
+        .dock-icon svg { width: 100%; height: 100%; display: block; border-radius: 12px; }
+
+        .dock-dot {
+            width: 4px; height: 4px;
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 50%; margin-top: 6px;
+            opacity: 0; transition: opacity 0.3s;
+        }
+
+        .dock-item-wrapper.open .dock-dot { opacity: 1; }
+
+        .dock-tooltip {
+            position: absolute;
+            top: -45px;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(10px);
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s;
+            white-space: nowrap;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .dock-item-wrapper:hover .dock-tooltip { opacity: 1; }
+
+        @keyframes dockBounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-25px); }
+        }
+        .bounce { animation: dockBounce 0.6s cubic-bezier(0.25, 1, 0.5, 1); }
+
+        /* ==========================================================================
+           4. WINDOW SYSTEM
+           ========================================================================== */
+        #desktop { position: absolute; inset: 0; overflow: hidden; z-index: 10; }
+
+        .window {
+            position: absolute;
+            display: none;
+            flex-direction: column;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: var(--shadow-win);
+            transform-origin: center center;
+            will-change: transform, opacity, left, top;
+        }
+
+        .window.dark {
+            background: var(--glass-bg-dark);
+            border: 1px solid var(--glass-border-dark);
+            backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+        }
+
+        .window.light {
+            background: var(--glass-bg-light);
+            border: 1px solid var(--glass-border-light);
+            backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+        }
+
+        .window-titlebar {
+            height: 38px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            background: rgba(255,255,255,0.05);
+            border-bottom: 1px solid rgba(0,0,0,0.1);
+        }
+        
+        .window.dark .window-titlebar { color: #fff; }
+        .window.light .window-titlebar { color: #333; }
+
+        .window-title { font-size: 13px; font-weight: 600; pointer-events: none; }
+
+        .traffic-lights { position: absolute; left: 16px; display: flex; gap: 8px; z-index: 2; }
+        
+        .light {
+            width: 12px; height: 12px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            position: relative;
+        }
+
+        .light.close { background: #ff5f56; border: 0.5px solid #e0443e; }
+        .light.minimize { background: #ffbd2e; border: 0.5px solid #dea123; }
+        .light.maximize { background: #27c93f; border: 0.5px solid #1aab29; }
+
+        .light::after { opacity: 0; font-size: 8px; font-weight: bold; color: rgba(0,0,0,0.6); transition: opacity 0.2s; }
+        .traffic-lights:hover .light::after { opacity: 1; }
+        .light.close::after { content: '✕'; }
+        .light.minimize::after { content: '−'; }
+        .light.maximize::after { content: '＋'; color: rgba(0,50,0,0.6); }
+
+        .window-content { flex: 1; position: relative; overflow: hidden; display: flex; }
+
+        /* ==========================================================================
+           5. APP: CALCULATOR
+           ========================================================================== */
+        #win-calculator { width: 240px; height: 350px; background: rgba(30, 30, 30, 0.9); }
+        .calc-app { display: flex; flex-direction: column; width: 100%; height: 100%; }
+        .calc-display {
+            height: 85px; display: flex; align-items: flex-end; justify-content: flex-end;
+            padding: 10px 20px; font-size: 44px; font-weight: 300; color: white;
+        }
+        .calc-grid { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: #000; }
+        .calc-btn {
+            border: none; background: #5E5E5E; color: white; font-size: 20px;
+            cursor: pointer; display: flex; align-items: center; justify-content: center;
+            transition: filter 0.1s;
+        }
+        .calc-btn:active { filter: brightness(1.4); }
+        .calc-btn.fn { background: #404040; }
+        .calc-btn.op { background: #FF9F0A; font-size: 24px; }
+        .calc-btn.zero { grid-column: span 2; justify-content: flex-start; padding-left: 25px; }
+
+        /* ==========================================================================
+           6. APP: NOTES
+           ========================================================================== */
+        #win-notes { width: 600px; height: 450px; }
+        .notes-app { display: flex; width: 100%; height: 100%; }
+        .notes-sidebar {
+            width: 180px; background: rgba(0,0,0,0.05); border-right: 1px solid rgba(0,0,0,0.1); padding: 12px;
+        }
+        .notes-list-item { padding: 10px; background: #FFD60A; color: #000; border-radius: 6px; font-size: 13px; font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .notes-main { flex: 1; display: flex; flex-direction: column; background: transparent; }
+        .notes-toolbar { height: 44px; border-bottom: 1px solid rgba(0,0,0,0.1); display: flex; align-items: center; padding: 0 16px; color: rgba(0,0,0,0.5); font-size: 18px; }
+        .notes-textarea {
+            flex: 1; border: none; background: transparent; color: #333; padding: 24px;
+            font-family: var(--sys-font); font-size: 15px; line-height: 1.5; resize: none; outline: none; user-select: text;
+        }
+
+        /* ==========================================================================
+           7. APP: TERMINAL
+           ========================================================================== */
+        #win-terminal { width: 580px; height: 380px; background: rgba(15, 15, 15, 0.95); }
+        .term-app { padding: 12px 16px; font-family: var(--sys-mono); font-size: 13px; color: #fff; width: 100%; height: 100%; overflow-y: auto; user-select: text; }
+        .term-line { display: flex; margin-bottom: 4px; line-height: 1.4; }
+        .term-prompt { color: #4AF626; margin-right: 8px; font-weight: bold; white-space: nowrap; }
+        .term-input { background: transparent; border: none; color: #fff; font-family: inherit; font-size: inherit; flex: 1; outline: none; }
+    </style>
+</head>
+<body>
+
+    <nav class="menubar">
+        <div class="menu-section">
+            <div class="menu-item-wrapper has-dropdown">
+                <div class="menu-item">
+                    <svg viewBox="0 0 170 170" width="14" height="14" fill="#fff"><path d="M150.37 130.25c-2.45 5.66-5.35 10.87-8.71 15.66-4.58 6.53-8.33 11.05-11.22 13.56-4.48 4.12-9.28 6.23-14.42 6.35-3.69 0-8.14-1.05-13.32-3.18-5.19-2.12-9.97-3.17-14.34-3.17-4.58 0-9.49 1.05-14.74 3.17-5.26 2.13-9.5 3.24-12.74 3.35-4.92.21-9.84-1.96-14.74-6.53-3.13-2.73-7.1-7.43-11.92-14.09-6.23-8.65-11.08-19.23-14.53-31.75-3.45-12.51-5.18-24.32-5.18-35.43 0-11.75 2.5-21.75 7.51-30 5.01-8.24 11.83-14.09 20.48-17.54 5.92-2.3 12.18-3.41 18.77-3.36 5.86.11 11.63 1.57 17.3 4.39 5.68 2.82 9.61 4.23 11.83 4.23 1.95 0 6.06-1.46 12.33-4.39 6.26-2.92 12.33-4.28 18.2-4.07 10.5.42 18.81 3.51 24.94 9.28-7.72 4.91-11.58 11.81-11.58 20.67 0 7.32 2.66 13.51 7.98 18.57 5.32 5.06 11.7 8.01 19.14 8.84-2.22 6.54-4.8 12.21-7.75 17.02zM116.59 13.23c-4.14 4.88-9.52 7.74-16.14 8.57-1.12-7.25 1.54-13.88 7.98-19.89C112.59-2.02 119.13-3.79 126 3.65c.98 7.39-2.16 13.92-9.41 9.58z"/></svg>
+                </div>
+                <div class="dropdown">
+                    <div class="dropdown-item">About This Mac</div>
+                    <div class="dropdown-divider"></div>
+                    <div class="dropdown-item">System Preferences...</div>
+                    <div class="dropdown-item">App Store...</div>
+                    <div class="dropdown-divider"></div>
+                    <div class="dropdown-item">Sleep</div>
+                    <div class="dropdown-item">Restart...</div>
+                    <div class="dropdown-item">Shut Down</div>
+                </div>
+            </div>
+            <div class="menu-item-wrapper has-dropdown">
+                <div class="menu-item bold" id="active-app-name">Finder</div>
+                <div class="dropdown">
+                    <div class="dropdown-item"><span>Preferences...</span><span class="dropdown-shortcut">⌘,</span></div>
+                    <div class="dropdown-divider"></div>
+                    <div class="dropdown-item"><span>Empty Trash</span><span class="dropdown-shortcut">⇧⌘⌫</span></div>
+                </div>
+            </div>
+            <div class="menu-item-wrapper has-dropdown">
+                <div class="menu-item">File</div>
+                <div class="dropdown">
+                    <div class="dropdown-item"><span>New Window</span><span class="dropdown-shortcut">⌘N</span></div>
+                    <div class="dropdown-item"><span>New Folder</span><span class="dropdown-shortcut">⇧⌘N</span></div>
+                    <div class="dropdown-divider"></div>
+                    <div class="dropdown-item"><span>Close Window</span><span class="dropdown-shortcut">⌘W</span></div>
+                </div>
+            </div>
+            <div class="menu-item">Edit</div>
+            <div class="menu-item">View</div>
+            <div class="menu-item">Go</div>
+            <div class="menu-item">Window</div>
+            <div class="menu-item">Help</div>
+        </div>
+        <div class="menu-section">
+            <div class="menu-item">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 3C7 3 2.5 5.5 0 9l12 15L24 9c-2.5-3.5-7-6-12-6zm0 4.5c3.5 0 6.5 1.5 8.5 4L12 21 3.5 11.5c2-2.5 5-4 8.5-4z"/></svg>
+            </div>
+            <div class="menu-item" id="sys-clock">Loading...</div>
+        </div>
+    </nav>
+
+    <div id="desktop"></div>
+
+    <div id="window-layer">
+        
+        <div class="window dark" id="win-calculator" data-app="calculator">
+            <div class="window-titlebar">
+                <div class="traffic-lights">
+                    <div class="light close" onclick="AppManager.close('calculator')"></div>
+                    <div class="light minimize" onclick="AppManager.minimize('calculator')"></div>
+                    <div class="light maximize"></div>
+                </div>
+            </div>
+            <div class="window-content calc-app">
+                <div class="calc-display" id="calc-display">0</div>
+                <div class="calc-grid">
+                    <button class="calc-btn fn" onclick="Calc.press('AC')">AC</button><button class="calc-btn fn" onclick="Calc.press('sign')">+/-</button><button class="calc-btn fn" onclick="Calc.press('%')">%</button><button class="calc-btn op" onclick="Calc.press('/')">÷</button>
+                    <button class="calc-btn" onclick="Calc.press('7')">7</button><button class="calc-btn" onclick="Calc.press('8')">8</button><button class="calc-btn" onclick="Calc.press('9')">9</button><button class="calc-btn op" onclick="Calc.press('*')">×</button>
+                    <button class="calc-btn" onclick="Calc.press('4')">4</button><button class="calc-btn" onclick="Calc.press('5')">5</button><button class="calc-btn" onclick="Calc.press('6')">6</button><button class="calc-btn op" onclick="Calc.press('-')">−</button>
+                    <button class="calc-btn" onclick="Calc.press('1')">1</button><button class="calc-btn" onclick="Calc.press('2')">2</button><button class="calc-btn" onclick="Calc.press('3')">3</button><button class="calc-btn op" onclick="Calc.press('+')">+</button>
+                    <button class="calc-btn zero" onclick="Calc.press('0')">0</button><button class="calc-btn" onclick="Calc.press('.')">.</button><button class="calc-btn op" onclick="Calc.press('=')">=</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="window light" id="win-notes" data-app="notes">
+            <div class="window-titlebar">
+                <div class="traffic-lights">
+                    <div class="light close" onclick="AppManager.close('notes')"></div>
+                    <div class="light minimize" onclick="AppManager.minimize('notes')"></div>
+                    <div class="light maximize"></div>
+                </div>
+                <div class="window-title">Notes</div>
+            </div>
+            <div class="window-content notes-app">
+                <div class="notes-sidebar">
+                    <div class="notes-list-item">Quick Note</div>
+                </div>
+                <div class="notes-main">
+                    <div class="notes-toolbar">✎</div>
+                    <textarea id="notes-textarea" class="notes-textarea" spellcheck="false" placeholder="Start typing..."></textarea>
+                </div>
+            </div>
+        </div>
+
+        <div class="window dark" id="win-terminal" data-app="terminal">
+            <div class="window-titlebar">
+                <div class="traffic-lights">
+                    <div class="light close" onclick="AppManager.close('terminal')"></div>
+                    <div class="light minimize" onclick="AppManager.minimize('terminal')"></div>
+                    <div class="light maximize"></div>
+                </div>
+                <div class="window-title">admin — zsh</div>
+            </div>
+            <div class="window-content term-app" id="term-container">
+                <div id="term-history">
+                    <div style="margin-bottom: 8px;">Last login: <span id="term-date"></span> on ttys000<br>Welcome to macOS Elite Web Environment.</div>
+                </div>
+                <div class="term-line">
+                    <span class="term-prompt">admin@MacBook-Pro ~ %</span>
+                    <input type="text" id="term-input" class="term-input" autocomplete="off" spellcheck="false">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="dock-container">
+        <div class="dock" id="dock">
+            
+            <div class="dock-item-wrapper open" data-id="finder">
+                <div class="dock-tooltip">Finder</div>
+                <div class="dock-icon" onclick="AppManager.focusFinder()">
+                    <svg viewBox="0 0 100 100">
+                        <defs><clipPath id="squircle"><rect width="100" height="100" rx="22"/></clipPath></defs>
+                        <g clip-path="url(#squircle)">
+                            <rect width="50" height="100" fill="#E2F0FD"/>
+                            <rect x="50" width="50" height="100" fill="#3B8DF6"/>
+                            <path d="M 50 0 V 100" stroke="rgba(0,0,0,0.1)" stroke-width="2"/>
+                            <path d="M 25 35 V 45 M 75 35 V 45" stroke="#333" stroke-width="6" stroke-linecap="round"/>
+                            <path d="M 30 65 Q 50 85 70 65" fill="none" stroke="#333" stroke-width="5" stroke-linecap="round"/>
+                        </g>
+                    </svg>
+                </div>
+                <div class="dock-dot"></div>
+            </div>
+
+            <div class="dock-item-wrapper" data-id="calculator" id="dock-item-calculator">
+                <div class="dock-tooltip">Calculator</div>
+                <div class="dock-icon" id="dock-icon-calculator" onclick="AppManager.launch('calculator')">
+                    <svg viewBox="0 0 100 100">
+                        <g clip-path="url(#squircle)">
+                            <rect width="100" height="100" fill="#F09A37"/>
+                            <rect x="12" y="15" width="76" height="70" rx="8" fill="#2C2C2C"/>
+                            <circle cx="28" cy="30" r="8" fill="#A0A0A0"/><circle cx="50" cy="30" r="8" fill="#A0A0A0"/><circle cx="72" cy="30" r="8" fill="#F09A37"/>
+                            <circle cx="28" cy="50" r="8" fill="#A0A0A0"/><circle cx="50" cy="50" r="8" fill="#A0A0A0"/><circle cx="72" cy="50" r="8" fill="#F09A37"/>
+                            <circle cx="28" cy="70" r="8" fill="#A0A0A0"/><circle cx="50" cy="70" r="8" fill="#A0A0A0"/><circle cx="72" cy="70" r="8" fill="#F09A37"/>
+                        </g>
+                    </svg>
+                </div>
+                <div class="dock-dot"></div>
+            </div>
+
+            <div class="dock-item-wrapper" data-id="notes" id="dock-item-notes">
+                <div class="dock-tooltip">Notes</div>
+                <div class="dock-icon" id="dock-icon-notes" onclick="AppManager.launch('notes')">
+                    <svg viewBox="0 0 100 100">
+                        <g clip-path="url(#squircle)">
+                            <rect width="100" height="100" fill="#FEF4AD"/>
+                            <rect width="100" height="25" fill="#F6D746"/>
+                            <path d="M 15 45 H 85 M 15 65 H 85 M 15 85 H 60" stroke="#E0C648" stroke-width="4" stroke-linecap="round"/>
+                        </g>
+                    </svg>
+                </div>
+                <div class="dock-dot"></div>
+            </div>
+
+            <div class="dock-item-wrapper" data-id="terminal" id="dock-item-terminal">
+                <div class="dock-tooltip">Terminal</div>
+                <div class="dock-icon" id="dock-icon-terminal" onclick="AppManager.launch('terminal')">
+                    <svg viewBox="0 0 100 100">
+                        <g clip-path="url(#squircle)">
+                            <rect width="100" height="100" fill="#1E1E1E"/>
+                            <rect width="100" height="22" fill="#333"/>
+                            <circle cx="15" cy="11" r="3.5" fill="#ff5f56"/><circle cx="25" cy="11" r="3.5" fill="#ffbd2e"/><circle cx="35" cy="11" r="3.5" fill="#27c93f"/>
+                            <path d="M 20 40 L 35 55 L 20 70 M 45 70 H 65" fill="none" stroke="#4af626" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+                        </g>
+                    </svg>
+                </div>
+                <div class="dock-dot"></div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- 1. SYSTEM CLOCK ---
+        function updateClock() {
+            const now = new Date();
+            const options = { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' };
+            document.getElementById('sys-clock').innerText = now.toLocaleDateString('en-US', options).replace(/,/g, '');
+            // Prevent drift by syncing perfectly to the millisecond
+            setTimeout(updateClock, 1000 - now.getMilliseconds());
+        }
+        updateClock();
+
+        // --- 2. MENU BAR DROPDOWNS ---
+        let activeMenu = null;
+        document.querySelectorAll('.menu-item-wrapper.has-dropdown').forEach(item => {
+            item.addEventListener('pointerdown', (e) => {
+                e.stopPropagation();
+                if (activeMenu === item) {
+                    item.classList.remove('active');
+                    activeMenu = null;
+                } else {
+                    if (activeMenu) activeMenu.classList.remove('active');
+                    item.classList.add('active');
+                    activeMenu = item;
+                }
+            });
+            item.addEventListener('mouseenter', () => {
+                if (activeMenu && activeMenu !== item) {
+                    activeMenu.classList.remove('active');
+                    item.classList.add('active');
+                    activeMenu = item;
+                }
+            });
+        });
+
+        // Global dismiss
+        document.addEventListener('pointerdown', (e) => {
+            if (activeMenu) { activeMenu.classList.remove('active'); activeMenu = null; }
+            if (e.target.id === 'desktop') AppManager.focusFinder();
+        });
+
+        // --- 3. DOCK MAGNIFICATION (60fps Math algorithm) ---
+        const dock = document.getElementById('dock');
+        const dockIcons = document.querySelectorAll('.dock-icon');
+        const baseSize = 50;
+        const maxScale = 1.4;
+        const range = 150;
+
+        dock.addEventListener('mousemove', e => {
+            dockIcons.forEach(icon => {
+                const rect = icon.getBoundingClientRect();
+                const center = rect.left + rect.width / 2;
+                const dist = Math.abs(e.clientX - center);
+                let scale = 1;
+                if (dist < range) {
+                    // Cosine bell-curve for smooth native flexbox push
+                    scale = 1 + (maxScale - 1) * Math.pow(Math.cos(Math.PI * dist / (2 * range)), 2);
+                }
+                icon.style.width = `${baseSize * scale}px`;
+                icon.style.height = `${baseSize * scale}px`;
+            });
+        });
+
+        dock.addEventListener('mouseleave', () => {
+            dockIcons.forEach(icon => {
+                icon.style.width = `${baseSize}px`;
+                icon.style.height = `${baseSize}px`;
+            });
+        });
+
+        // --- 4. APPLICATION MANAGER & WINDOWING ---
+        const AppManager = {
+            zIndexCounter: 100,
+            registry: {
+                calculator: { name: 'Calculator', isOpen: false, isMinimized: false, el: document.getElementById('win-calculator') },
+                notes: { name: 'Notes', isOpen: false, isMinimized: false, el: document.getElementById('win-notes') },
+                terminal: { name: 'Terminal', isOpen: false, isMinimized: false, el: document.getElementById('win-terminal') }
+            },
+
+            updateMenuApp(name) {
+                document.getElementById('active-app-name').innerText = name;
+            },
+
+            focusFinder() {
+                this.updateMenuApp('Finder');
+            },
+
+            bringToFront(appId) {
+                const app = this.registry[appId];
+                if (!app) return;
+                this.zIndexCounter++;
+                if (this.zIndexCounter > 9000) this.zIndexCounter = 100; // Reset to prevent overflow
+                app.el.style.zIndex = this.zIndexCounter;
+                this.updateMenuApp(app.name);
+            },
+
+            launch(appId) {
+                const app = this.registry[appId];
+                const icon = document.getElementById(`dock-icon-${appId}`);
+                const wrapper = document.getElementById(`dock-item-${appId}`);
+                
+                // Dock Bounce Animation
+                icon.classList.remove('bounce');
+                void icon.offsetWidth; // Reflow
+                icon.classList.add('bounce');
+
+                if (!app.isOpen) {
+                    app.isOpen = true;
+                    app.el.style.display = 'flex';
+                    wrapper.classList.add('open');
+                    
+                    // Spawn Offset logic
+                    const offset = (Math.random() - 0.5) * 60;
+                    app.el.style.left = `${(window.innerWidth - app.el.offsetWidth)/2 + offset}px`;
+                    app.el.style.top = `${(window.innerHeight - app.el.offsetHeight)/2 + offset}px`;
+
+                    this.bringToFront(appId);
+
+                    // CSS Entrance Animation
+                    app.el.style.transition = 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease';
+                    app.el.style.transform = 'scale(0.8)';
+                    app.el.style.opacity = '0';
+                    requestAnimationFrame(() => {
+                        app.el.style.transform = 'scale(1)';
+                        app.el.style.opacity = '1';
+                        setTimeout(() => { app.el.style.transition = 'none'; }, 300);
+                    });
+
+                    if (appId === 'terminal') setTimeout(() => document.getElementById('term-input').focus(), 100);
+                } else if (app.isMinimized) {
+                    this.restore(appId);
+                } else {
+                    this.bringToFront(appId);
+                }
+            },
+
+            minimize(appId) {
+                const app = this.registry[appId];
+                const icon = document.getElementById(`dock-icon-${appId}`);
+                
+                app.isMinimized = true;
+                const winRect = app.el.getBoundingClientRect();
+                const iconRect = icon.getBoundingClientRect();
+                
+                // Calculate Exact Genie Effect Vector
+                const dx = (iconRect.left + iconRect.width/2) - (winRect.left + winRect.width/2);
+                const dy = (iconRect.top + iconRect.height/2) - (winRect.top + winRect.height/2);
+                
+                app.el.style.transition = 'transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.4s ease';
+                app.el.style.transform = `translate(${dx}px, ${dy}px) scale(0.15)`;
+                app.el.style.opacity = '0';
+                app.el.style.pointerEvents = 'none';
+                this.focusFinder();
+            },
+
+            restore(appId) {
+                const app = this.registry[appId];
+                app.isMinimized = false;
+                app.el.style.transition = 'transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.4s ease';
+                app.el.style.pointerEvents = 'auto';
+                this.bringToFront(appId);
+                
+                requestAnimationFrame(() => {
+                    app.el.style.transform = 'translate(0, 0) scale(1)';
+                    app.el.style.opacity = '1';
+                    setTimeout(() => { app.el.style.transition = 'none'; }, 400);
+                });
+            },
+
+            close(appId) {
+                const app = this.registry[appId];
+                app.isOpen = false;
+                app.isMinimized = false;
+                document.getElementById(`dock-item-${appId}`).classList.remove('open');
+                
+                app.el.style.transition = 'transform 0.2s ease, opacity 0.2s ease';
+                app.el.style.transform = 'scale(0.9)';
+                app.el.style.opacity = '0';
+                
+                setTimeout(() => { app.el.style.display = 'none'; }, 200);
+                this.focusFinder();
+            }
+        };
+
+        // --- 5. GLOBAL WINDOW DRAGGING ---
+        let dragInfo = null;
+
+        document.addEventListener('pointerdown', e => {
+            const win = e.target.closest('.window');
+            if (win) AppManager.bringToFront(win.dataset.app);
+
+            const titleBar = e.target.closest('.window-titlebar');
+            if (titleBar && win && !e.target.closest('.traffic-lights')) {
+                dragInfo = {
+                    win: win,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    initX: win.offsetLeft,
+                    initY: win.offsetTop
+                };
+                
+                document.body.classList.add('is-dragging'); // Prevent text selection
+                try { titleBar.setPointerCapture(e.pointerId); } catch(err){}
+                win.style.transition = 'none';
+            }
+        });
+
+        document.addEventListener('pointermove', e => {
+            if (dragInfo) {
+                let newX = dragInfo.initX + (e.clientX - dragInfo.startX);
+                let newY = dragInfo.initY + (e.clientY - dragInfo.startY);
+                
+                // Boundaries
+                newY = Math.max(28, Math.min(newY, window.innerHeight - 38)); 
+                newX = Math.max(-dragInfo.win.offsetWidth + 50, Math.min(newX, window.innerWidth - 50));
+                
+                dragInfo.win.style.left = `${newX}px`;
+                dragInfo.win.style.top = `${newY}px`;
+            }
+        });
+
+        document.addEventListener('pointerup', e => {
+            if (dragInfo) {
+                document.body.classList.remove('is-dragging');
+                try { e.target.releasePointerCapture(e.pointerId); } catch(err){}
+                dragInfo = null;
+            }
+        });
+
+        // --- 6. APP LOGIC: CALCULATOR ---
+        const Calc = {
+            val: '0', prev: null, op: null, newNum: false,
+            display: document.getElementById('calc-display'),
+            
+            press(input) {
+                if (/[0-9]/.test(input)) {
+                    if (this.val === '0' || this.newNum) { this.val = input; this.newNum = false; }
+                    else this.val += input;
+                } else if (input === 'AC') {
+                    this.val = '0'; this.prev = null; this.op = null;
+                } else if (input === 'sign') {
+                    this.val = (parseFloat(this.val) * -1).toString();
+                } else if (input === '%') {
+                    this.val = (parseFloat(this.val) / 100).toString();
+                } else if (input === '.') {
+                    if (!this.val.includes('.')) this.val += '.';
+                    this.newNum = false;
+                } else if (['+','-','*','/'].includes(input)) {
+                    if (this.prev !== null && this.op !== null && !this.newNum) this.val = this.eval(this.prev, this.val, this.op);
+                    this.prev = this.val; this.op = input; this.newNum = true;
+                } else if (input === '=') {
+                    if (this.prev !== null && this.op !== null) {
+                        this.val = this.eval(this.prev, this.val, this.op);
+                        this.prev = null; this.op = null; this.newNum = true;
+                    }
+                }
+                this.display.innerText = this.val.substring(0, 11);
+            },
+            
+            eval(a, b, operation) {
+                const na = parseFloat(a), nb = parseFloat(b); let res = 0;
+                if (operation === '+') res = na + nb;
+                if (operation === '-') res = na - nb;
+                if (operation === '*') res = na * nb;
+                if (operation === '/') res = nb === 0 ? 'Error' : na / nb;
+                if (res === 'Error') return res;
+                return parseFloat(Number(res).toPrecision(12)).toString(); // Eliminate float garbage
+            }
+        };
+
+        // --- 7. APP LOGIC: NOTES ---
+        const notesTA = document.getElementById('notes-textarea');
+        notesTA.value = localStorage.getItem('macos-premium-notes') || 'Welcome to macOS Elite Clone.\n\n- Try dragging windows.\n- See the Dock magnification.\n- Open Terminal and run commands.\n- Note state is aggressively saved locally.';
+        notesTA.addEventListener('input', () => localStorage.setItem('macos-premium-notes', notesTA.value));
+
+        // --- 8. APP LOGIC: TERMINAL ---
+        document.getElementById('term-date').innerText = new Date().toString().split(' GMT')[0];
+        const termInput = document.getElementById('term-input');
+        const termHistory = document.getElementById('term-history');
+        const termContainer = document.getElementById('term-container');
+
+        // Focus input on click
+        termContainer.addEventListener('click', () => termInput.focus());
+
+        termInput.addEventListener('keydown', e => {
+            if (e.key === 'Enter') {
+                const val = termInput.value.trim();
+                termInput.value = '';
+                
+                termHistory.innerHTML += `<div class="term-line"><span class="term-prompt">admin@MacBook-Pro ~ %</span><span>${val}</span></div>`;
+                
+                if (val) {
+                    const args = val.split(' ');
+                    const cmd = args[0].toLowerCase();
+                    let out = '';
+                    if (cmd === 'help') out = 'commands: help, date, clear, echo, whoami';
+                    else if (cmd === 'date') out = new Date().toString();
+                    else if (cmd === 'clear') { termHistory.innerHTML = ''; return; }
+                    else if (cmd === 'echo') out = args.slice(1).join(' ');
+                    else if (cmd === 'whoami') out = 'admin';
+                    else out = `zsh: command not found: ${cmd}`;
+                    termHistory.innerHTML += `<div style="margin-bottom: 4px; line-height: 1.4;">${out}</div>`;
+                }
+                termContainer.scrollTop = termContainer.scrollHeight;
+            }
+        });
+
+        // Startup Boot
+        setTimeout(() => AppManager.launch('terminal'), 500);
+
+    </script>
+</body>
+</html>
